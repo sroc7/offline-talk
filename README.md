@@ -6,6 +6,13 @@
 **Platform:** Native Android (Kotlin, Jetpack Compose, Material 3, Gradle Kotlin DSL)  
 **SDK:** `minSdk 26` (Android 8.0) • `compileSdk 35` • `targetSdk 35`
 
+## 📲 Download APK (v1.0.0)
+
+- **[Download `OFFLINE_TALK-release.apk` (1.7 MB — Android 8.0+)](https://github.com/sroc7/offline-talk/raw/main/releases/OFFLINE_TALK-release.apk)** *(R8 minified, debug-signed for immediate sideload testing)*
+- **[Download `OFFLINE_TALK-release.aab` (3.8 MB — App Bundle)](https://github.com/sroc7/offline-talk/raw/main/releases/OFFLINE_TALK-release.aab)**
+
+---
+
 OFFLINE TALK is an internet-free, server-free peer-to-peer group walkie-talkie for nearby Android smartphones. It uses **no Firebase, no WebRTC servers, no cloud APIs, and no internet access**.
 
 ---
