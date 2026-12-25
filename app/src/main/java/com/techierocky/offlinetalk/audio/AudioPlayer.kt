@@ -22,7 +22,7 @@ class AudioPlayer(
     private val onStatsUpdate: (jitterMs: Int, packetsLost: Long, duplicates: Long) -> Unit,
     private val onError: (String) -> Unit
 ) {
-    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     private val isRunning = AtomicBoolean(false)
     private val isMutedForTransmit = AtomicBoolean(false)
     private val isPausedForInterruption = AtomicBoolean(false)
@@ -218,12 +218,12 @@ class AudioPlayer(
             .setOnAudioFocusChangeListener(focusListener)
             .build()
         audioFocusRequest = request
-        runCatching { audioManager.requestAudioFocus(request) }
+        runCatching { audioManager?.requestAudioFocus(request) }
     }
 
     private fun abandonAudioFocus() {
         audioFocusRequest?.let { req ->
-            runCatching { audioManager.abandonAudioFocusRequest(req) }
+            runCatching { audioManager?.abandonAudioFocusRequest(req) }
         }
         audioFocusRequest = null
     }

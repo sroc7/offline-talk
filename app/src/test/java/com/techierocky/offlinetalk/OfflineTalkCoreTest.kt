@@ -258,4 +258,28 @@ class OfflineTalkCoreTest {
             sender.stop()
         }
     }
+
+    @Test
+    fun systemStatusMonitorInitializesWithoutNullPointerException() {
+        val fakeContext = object : android.content.ContextWrapper(null) {
+            override fun getPackageName(): String = "com.techierocky.offlinetalk"
+            override fun getApplicationContext(): android.content.Context = this
+            override fun getSystemService(name: String): Any? = null
+            override fun getPackageManager(): android.content.pm.PackageManager? = null
+            override fun registerReceiver(
+                receiver: android.content.BroadcastReceiver?,
+                filter: android.content.IntentFilter?
+            ): android.content.Intent? = null
+            override fun registerReceiver(
+                receiver: android.content.BroadcastReceiver?,
+                filter: android.content.IntentFilter?,
+                flags: Int
+            ): android.content.Intent? = null
+            override fun checkPermission(permission: String, pid: Int, uid: Int): Int =
+                android.content.pm.PackageManager.PERMISSION_DENIED
+        }
+        val monitor = com.techierocky.offlinetalk.utils.SystemStatusMonitor(fakeContext)
+        monitor.refresh()
+        assertFalse(monitor.hardwareStatus.value.isInPhoneCall)
+    }
 }

@@ -95,23 +95,31 @@ class WifiDirectManager(
             return false
         }
         if (channel == null) {
-            channel = p2p.initialize(context, Looper.getMainLooper()) {
-                Log.w(TAG, "Wi-Fi P2P channel disconnected")
-            }
+            channel = runCatching {
+                p2p.initialize(context, Looper.getMainLooper()) {
+                    Log.w(TAG, "Wi-Fi P2P channel disconnected")
+                }
+            }.onFailure {
+                Log.w(TAG, "Wi-Fi P2P initialize failed", it)
+            }.getOrNull()
         }
         if (!receiverRegistered) {
-            val filter = IntentFilter().apply {
-                addAction(WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION)
-                addAction(WifiP2pManager.WIFI_P2P_PEERS_CHANGED_ACTION)
-                addAction(WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION)
-                addAction(WifiP2pManager.WIFI_P2P_THIS_DEVICE_CHANGED_ACTION)
+            runCatching {
+                val filter = IntentFilter().apply {
+                    addAction(WifiP2pManager.WIFI_P2P_STATE_CHANGED_ACTION)
+                    addAction(WifiP2pManager.WIFI_P2P_PEERS_CHANGED_ACTION)
+                    addAction(WifiP2pManager.WIFI_P2P_CONNECTION_CHANGED_ACTION)
+                    addAction(WifiP2pManager.WIFI_P2P_THIS_DEVICE_CHANGED_ACTION)
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+                } else {
+                    context.registerReceiver(receiver, filter)
+                }
+                receiverRegistered = true
+            }.onFailure {
+                Log.w(TAG, "Wi-Fi P2P receiver registration failed", it)
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
-            } else {
-                context.registerReceiver(receiver, filter)
-            }
-            receiverRegistered = true
         }
         return channel != null
     }

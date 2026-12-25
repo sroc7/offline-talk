@@ -6,10 +6,10 @@
 **Platform:** Native Android (Kotlin, Jetpack Compose, Material 3, Gradle Kotlin DSL)  
 **SDK:** `minSdk 26` (Android 8.0) • `compileSdk 35` • `targetSdk 35`
 
-## 📲 Download APK (v1.0.0)
+## 📲 Download APK (v1.0.1)
 
-- **[Download `OFFLINE_TALK-release.apk` (1.7 MB — Android 8.0+)](https://github.com/sroc7/offline-talk/raw/main/releases/OFFLINE_TALK-release.apk)** *(R8 minified, debug-signed for immediate sideload testing)*
-- **[Download `OFFLINE_TALK-release.aab` (3.8 MB — App Bundle)](https://github.com/sroc7/offline-talk/raw/main/releases/OFFLINE_TALK-release.aab)**
+- **[Download `OFFLINE_TALK-release.apk` (1.9 MB — Android 8.0+)](https://github.com/sroc7/offline-talk/raw/main/releases/OFFLINE_TALK-release.apk)** *(R8 minified, fixes v1.0.0 startup crash, debug-signed for sideload testing)*
+- **[Download `OFFLINE_TALK-release.aab` (4.1 MB — App Bundle)](https://github.com/sroc7/offline-talk/raw/main/releases/OFFLINE_TALK-release.aab)**
 
 ---
 

@@ -27,7 +27,10 @@ import kotlin.random.Random
  */
 class SystemStatusMonitor(private val context: Context) {
 
-    private val _hardwareStatus = MutableStateFlow(readSnapshot())
+    @Volatile
+    private var inPhoneCall: Boolean = false
+
+    private val _hardwareStatus = MutableStateFlow(WirelessHardwareStatus())
     val hardwareStatus: StateFlow<WirelessHardwareStatus> = _hardwareStatus.asStateFlow()
 
     private var onCallStateChanged: ((inCall: Boolean) -> Unit)? = null
@@ -42,20 +45,26 @@ class SystemStatusMonitor(private val context: Context) {
         }
     }
 
+    init {
+        refresh()
+    }
+
     fun start(onCallChanged: (Boolean) -> Unit) {
         this.onCallStateChanged = onCallChanged
         if (!receiverRegistered) {
-            val filter = IntentFilter().apply {
-                addAction(Intent.ACTION_BATTERY_CHANGED)
-                addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
-                addAction(android.bluetooth.BluetoothAdapter.ACTION_STATE_CHANGED)
+            runCatching {
+                val filter = IntentFilter().apply {
+                    addAction(Intent.ACTION_BATTERY_CHANGED)
+                    addAction(WifiManager.WIFI_STATE_CHANGED_ACTION)
+                    addAction(android.bluetooth.BluetoothAdapter.ACTION_STATE_CHANGED)
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    context.registerReceiver(stateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+                } else {
+                    context.registerReceiver(stateReceiver, filter)
+                }
+                receiverRegistered = true
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                context.registerReceiver(stateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-            } else {
-                context.registerReceiver(stateReceiver, filter)
-            }
-            receiverRegistered = true
         }
         registerPhoneStateObserver()
         refresh()
@@ -76,16 +85,22 @@ class SystemStatusMonitor(private val context: Context) {
 
     fun isBatteryOptimizationIgnored(): Boolean {
         val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return true
-        return pm.isIgnoringBatteryOptimizations(context.packageName)
+        return runCatching { pm.isIgnoringBatteryOptimizations(context.packageName) }.getOrDefault(false)
     }
 
     private fun readSnapshot(): WirelessHardwareStatus {
-        val pm = context.packageManager
-        val btManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
-        val btAdapter = btManager?.adapter
-        val wifiManager = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+        val pm = runCatching { context.packageManager }.getOrNull()
+        val btManager = runCatching {
+            context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager
+        }.getOrNull()
+        val btAdapter = runCatching { btManager?.adapter }.getOrNull()
+        val wifiManager = runCatching {
+            context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
+        }.getOrNull()
 
-        val batteryIntent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val batteryIntent = runCatching {
+            context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        }.getOrNull()
         val level = batteryIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
         val scale = batteryIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
         val batteryPct = if (level >= 0 && scale > 0) (level * 100) / scale else 100
@@ -93,23 +108,38 @@ class SystemStatusMonitor(private val context: Context) {
         val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
             status == BatteryManager.BATTERY_STATUS_FULL
 
-        val hasMic = PermissionHelper.hasMicrophonePermission(context)
-        val hasNearby = PermissionHelper.hasBluetoothPermissions(context) &&
-            PermissionHelper.hasWifiDirectPermissions(context)
-        val hasNotif = PermissionHelper.hasNotificationPermission(context)
+        val hasMic = runCatching { PermissionHelper.hasMicrophonePermission(context) }.getOrDefault(false)
+        val hasNearby = runCatching {
+            PermissionHelper.hasBluetoothPermissions(context) &&
+                PermissionHelper.hasWifiDirectPermissions(context)
+        }.getOrDefault(false)
+        val hasNotif = runCatching { PermissionHelper.hasNotificationPermission(context) }.getOrDefault(true)
+
+        val btSupported = btAdapter != null &&
+            runCatching { pm?.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH) == true }.getOrDefault(false)
+        val btEnabled = runCatching { btAdapter?.isEnabled == true }.getOrDefault(false)
+        val bleAdvSupported = if (btEnabled) {
+            runCatching { btAdapter?.isMultipleAdvertisementSupported == true }.getOrDefault(false)
+        } else {
+            false
+        }
+        val wifiDirectSupported = runCatching {
+            pm?.hasSystemFeature(PackageManager.FEATURE_WIFI_DIRECT) == true
+        }.getOrDefault(false)
+        val wifiEnabled = runCatching { wifiManager?.isWifiEnabled == true }.getOrDefault(false)
 
         return WirelessHardwareStatus(
-            bluetoothSupported = btAdapter != null && pm.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH),
-            bluetoothEnabled = btAdapter?.isEnabled == true,
-            bleAdvertisingSupported = btAdapter?.isMultipleAdvertisementSupported == true,
-            wifiDirectSupported = pm.hasSystemFeature(PackageManager.FEATURE_WIFI_DIRECT),
-            wifiEnabled = wifiManager?.isWifiEnabled == true,
+            bluetoothSupported = btSupported,
+            bluetoothEnabled = btEnabled,
+            bleAdvertisingSupported = bleAdvSupported,
+            wifiDirectSupported = wifiDirectSupported,
+            wifiEnabled = wifiEnabled,
             hasRequiredPermissions = hasMic && hasNearby,
             hasMicPermission = hasMic,
             hasNearbyPermissions = hasNearby,
             hasNotificationPermission = hasNotif,
-            micAvailable = pm.hasSystemFeature(PackageManager.FEATURE_MICROPHONE),
-            isInPhoneCall = _hardwareStatus.value.isInPhoneCall,
+            micAvailable = runCatching { pm?.hasSystemFeature(PackageManager.FEATURE_MICROPHONE) ?: true }.getOrDefault(true),
+            isInPhoneCall = inPhoneCall,
             batteryPercent = batteryPct.coerceIn(0, 100),
             isCharging = isCharging,
             isLowBattery = batteryPct in 0..15 && !isCharging
@@ -130,6 +160,7 @@ class SystemStatusMonitor(private val context: Context) {
                 val cb = object : TelephonyCallback(), TelephonyCallback.CallStateListener {
                     override fun onCallStateChanged(state: Int) {
                         val inCall = state != TelephonyManager.CALL_STATE_IDLE
+                        inPhoneCall = inCall
                         _hardwareStatus.value = _hardwareStatus.value.copy(isInPhoneCall = inCall)
                         onCallStateChanged?.invoke(inCall)
                     }
@@ -142,6 +173,7 @@ class SystemStatusMonitor(private val context: Context) {
                     @Deprecated("Deprecated in Java")
                     override fun onCallStateChanged(state: Int, phoneNumber: String?) {
                         val inCall = state != TelephonyManager.CALL_STATE_IDLE
+                        inPhoneCall = inCall
                         _hardwareStatus.value = _hardwareStatus.value.copy(isInPhoneCall = inCall)
                         onCallStateChanged?.invoke(inCall)
                     }
