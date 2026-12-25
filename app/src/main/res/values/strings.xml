@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">OFFLINE TALK</string>
+    <string name="notification_channel_name">Active Radio Session</string>
+    <string name="notification_channel_desc">Shows when OFFLINE TALK is connected to a nearby walkie-talkie room.</string>
+    <string name="action_leave_room">Leave Room</string>
+</resources>
